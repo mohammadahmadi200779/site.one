@@ -192,6 +192,6 @@ with ui.column().classes(
 
 ui.run(
     host='0.0.0.0',
-    port=8080,
+    port=443,
     title='Mohammad | Portfolio'
 )
