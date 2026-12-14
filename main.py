@@ -2,306 +2,349 @@
 from nicegui import ui
 import random
 
-# =================================
-# 1. GAME SETTINGS
-# =================================
 
-WIDTH = 20
-HEIGHT = 20
-CELL_SIZE = 25
-GAME_SPEED = 0.15
+# ==========================================
+# 1. GAME CONFIGURATION
+# ==========================================
 
-# =================================
-# 2. GAME DATA
-# =================================
-
-game = {
-    'snake': [],
-    'food': None,
-    'direction': (1, 0),
-    'next_direction': (1, 0),
-    'score': 0,
-    'running': False,
-    'game_over': False,
-}
-
-cells = []
-
-# =================================
-# 3. INITIALIZE SNAKE
-# =================================
-
-def create_snake():
-    x = WIDTH // 2
-    y = HEIGHT // 2
-
-    game['snake'] = [
-        (x - i, y)
-        for i in range(3)
-    ]
-
-    game['direction'] = (1, 0)
-    game['next_direction'] = (1, 0)
+class Config:
+    WIDTH = 20
+    HEIGHT = 20
+    CELL_SIZE = 24
+    SPEED = 0.15
+    INITIAL_LENGTH = 3
 
 
-# =================================
-# 4. CREATE FOOD
-# =================================
+# ==========================================
+# 2. GAME LOGIC
+# ==========================================
 
-def create_food():
-    available = [
-        (x, y)
-        for y in range(HEIGHT)
-        for x in range(WIDTH)
-        if (x, y) not in game['snake']
-    ]
+class SnakeGame:
 
-    if not available:
-        game['running'] = False
-        game['game_over'] = True
-        status_label.text = '🏆 You Win!'
-        return
+    def __init__(self):
+        self.reset()
 
-    game['food'] = random.choice(available)
+    def reset(self):
+        x = Config.WIDTH // 2
+        y = Config.HEIGHT // 2
+
+        self.snake = [
+            (x - i, y)
+            for i in range(Config.INITIAL_LENGTH)
+        ]
+
+        self.direction = (1, 0)
+        self.next_direction = (1, 0)
+
+        self.score = 0
+        self.running = True
+        self.game_over = False
+        self.won = False
+
+        self.food = None
+        self.create_food()
+
+    def create_food(self):
+        empty_cells = [
+            (x, y)
+            for y in range(Config.HEIGHT)
+            for x in range(Config.WIDTH)
+            if (x, y) not in self.snake
+        ]
+
+        if not empty_cells:
+            self.running = False
+            self.game_over = True
+            self.won = True
+            return
+
+        self.food = random.choice(empty_cells)
+
+    def change_direction(self, key):
+
+        directions = {
+            'ArrowUp': (0, -1),
+            'ArrowDown': (0, 1),
+            'ArrowLeft': (-1, 0),
+            'ArrowRight': (1, 0),
+
+            'w': (0, -1),
+            's': (0, 1),
+            'a': (-1, 0),
+            'd': (1, 0),
+        }
+
+        new_direction = directions.get(key)
+
+        if new_direction is None:
+            return
+
+        dx, dy = self.direction
+        nx, ny = new_direction
+
+        # Prevent reverse movement
+        if (nx, ny) == (-dx, -dy):
+            return
+
+        self.next_direction = new_direction
+
+    def move(self):
+
+        if not self.running:
+            return
+
+        self.direction = self.next_direction
+
+        head_x, head_y = self.snake[0]
+        dx, dy = self.direction
+
+        new_head = (
+            head_x + dx,
+            head_y + dy
+        )
+
+        # Wall collision
+        if not (
+            0 <= new_head[0] < Config.WIDTH
+            and 0 <= new_head[1] < Config.HEIGHT
+        ):
+            self.end_game()
+            return
+
+        eating = new_head == self.food
+
+        # The tail moves away unless food is eaten
+        body = self.snake if eating else self.snake[:-1]
+
+        # Body collision
+        if new_head in body:
+            self.end_game()
+            return
+
+        # Move snake
+        self.snake.insert(0, new_head)
+
+        if eating:
+            self.score += 10
+            self.create_food()
+        else:
+            self.snake.pop()
+
+    def end_game(self):
+        self.running = False
+        self.game_over = True
 
 
-# =================================
-# 5. CHANGE DIRECTION
-# =================================
+# ==========================================
+# 3. GAME INSTANCE
+# ==========================================
 
-def change_direction(key):
-    directions = {
-        'ArrowUp': (0, -1),
-        'ArrowDown': (0, 1),
-        'ArrowLeft': (-1, 0),
-        'ArrowRight': (1, 0),
-        'w': (0, -1),
-        's': (0, 1),
-        'a': (-1, 0),
-        'd': (1, 0),
-    }
-
-    new_direction = directions.get(key)
-
-    if new_direction is None:
-        return
-
-    current = game['direction']
-
-    # Prevent reverse movement
-    if new_direction == (-current[0], -current[1]):
-        return
-
-    game['next_direction'] = new_direction
+game = SnakeGame()
 
 
-# =================================
-# 6. MOVE SNAKE
-# =================================
+# ==========================================
+# 4. HTML BOARD RENDERER
+# ==========================================
 
-def move_snake():
-    if not game['running']:
-        return
+def render_board():
 
-    game['direction'] = game['next_direction']
+    snake = game.snake
+    head = snake[0]
 
-    snake = game['snake']
+    html = f'''
+    <div style="
+        display: grid;
+        grid-template-columns: repeat(
+            {Config.WIDTH},
+            {Config.CELL_SIZE}px
+        );
+        gap: 2px;
+        padding: 8px;
+        background: #111827;
+        border: 2px solid #334155;
+        border-radius: 12px;
+        width: fit-content;
+        max-width: 100%;
+        box-sizing: border-box;
+        overflow: auto;
+    ">
+    '''
 
-    head_x, head_y = snake[0]
-    dx, dy = game['direction']
+    for y in range(Config.HEIGHT):
+        for x in range(Config.WIDTH):
 
-    new_head = (head_x + dx, head_y + dy)
-
-    # Check wall collision
-    if not (
-        0 <= new_head[0] < WIDTH
-        and 0 <= new_head[1] < HEIGHT
-    ):
-        end_game()
-        return
-
-    eating = new_head == game['food']
-
-    # Check body collision
-    body = snake if eating else snake[:-1]
-
-    if new_head in body:
-        end_game()
-        return
-
-    # Move head
-    snake.insert(0, new_head)
-
-    if eating:
-        game['score'] += 10
-        create_food()
-    else:
-        snake.pop()
-
-
-# =================================
-# 7. GAME OVER
-# =================================
-
-def end_game():
-    game['running'] = False
-    game['game_over'] = True
-
-    status_label.text = '💀 GAME OVER'
-    status_label.classes(
-        'text-red-500 font-bold text-xl'
-    )
-
-    timer.deactivate()
-
-
-# =================================
-# 8. RENDER GAME
-# =================================
-
-def render():
-    snake = game['snake']
-    food = game['food']
-
-    for y in range(HEIGHT):
-        for x in range(WIDTH):
-
-            index = y * WIDTH + x
-            cell = cells[index]
             position = (x, y)
 
-            if position == snake[0]:
-                color = '#00e676'
+            if position == head:
+                color = '#a3e635'
 
             elif position in snake:
-                color = '#43a047'
+                color = '#4ade80'
 
-            elif position == food:
-                color = '#ff5252'
+            elif position == game.food:
+                color = '#ef4444'
 
             else:
-                color = '#263238'
+                color = '#263449'
 
-            cell.style(
-                f'background-color: {color};'
-            )
+            html += f'''
+            <div style="
+                width: {Config.CELL_SIZE}px;
+                height: {Config.CELL_SIZE}px;
+                background: {color};
+                border-radius: 4px;
+            "></div>
+            '''
 
-    score_label.text = f'Score: {game["score"]}'
+    html += '</div>'
 
-
-# =================================
-# 9. GAME LOOP
-# =================================
-
-def game_loop():
-    if not game['running']:
-        return
-
-    move_snake()
-
-    render()
+    return html
 
 
-# =================================
-# 10. RESTART GAME
-# =================================
-
-def start_game():
-    game['score'] = 0
-    game['game_over'] = False
-    game['running'] = True
-
-    create_snake()
-    create_food()
-
-    status_label.text = 'Game Running'
-    status_label.classes(
-        remove='text-red-500'
-    )
-
-    render()
-    timer.activate()
-
-
-# =================================
-# 11. USER INTERFACE
-# =================================
+# ==========================================
+# 5. USER INTERFACE
+# ==========================================
 
 ui.page_title('Snake Game')
+
+ui.query('body').style(
+    'background-color: #0f172a;'
+)
 
 with ui.column().classes(
     'w-full items-center gap-4 p-4'
 ):
 
     ui.label('🐍 SNAKE GAME').classes(
-        'text-4xl font-bold text-green-500'
+        'text-4xl font-black text-lime-400'
     )
 
-    score_label = ui.label('Score: 0').classes(
-        'text-xl font-bold'
+    score_label = ui.label(
+        'Score: 0'
+    ).classes(
+        'text-2xl font-bold text-white'
     )
 
-    status_label = ui.label('Ready!').classes(
-        'text-lg'
+    status_label = ui.label(
+        'Ready to play!'
+    ).classes(
+        'text-lg text-slate-300'
     )
 
-    # Game board
-    board = ui.element('div').style(
-        f'''
-        display: grid;
-        grid-template-columns: repeat({WIDTH}, {CELL_SIZE}px);
-        grid-template-rows: repeat({HEIGHT}, {CELL_SIZE}px);
-        gap: 1px;
-        padding: 5px;
-        background: #111827;
-        border: 3px solid #475569;
-        border-radius: 10px;
-        width: fit-content;
-        max-width: 100%;
-        overflow: auto;
-        '''
+    board = ui.html(
+        render_board(),
+        sanitize=False
     )
-
-    # Create cells only once
-    with board:
-        for _ in range(WIDTH * HEIGHT):
-            cell = ui.element('div').style(
-                f'''
-                width: {CELL_SIZE}px;
-                height: {CELL_SIZE}px;
-                background-color: #263238;
-                border-radius: 3px;
-                box-sizing: border-box;
-                '''
-            )
-
-            cells.append(cell)
 
     ui.label(
-        'Use Arrow Keys or WASD to move'
-    ).classes('text-gray-500')
+        'Arrow Keys / WASD'
+    ).classes(
+        'text-slate-400'
+    )
 
-    ui.button(
-        '🔄 Restart Game',
-        on_click=start_game
-    ).classes('bg-green-600 text-white px-8')
+    with ui.row().classes('gap-3'):
+
+        start_button = ui.button(
+            'Start / Restart',
+            on_click=lambda: restart_game()
+        ).props('color=positive')
+
+        pause_button = ui.button(
+            'Pause',
+            on_click=lambda: toggle_pause()
+        ).props('color=warning')
 
 
-# =================================
-# 12. KEYBOARD & TIMER
-# =================================
+# ==========================================
+# 6. UI UPDATE
+# ==========================================
 
-ui.keyboard(
-    on_key=lambda e: change_direction(e.key)
-)
+def update_ui():
+
+    board.set_content(render_board())
+
+    score_label.text = f'Score: {game.score}'
+
+    if game.won:
+        status_label.text = '🏆 YOU WIN!'
+
+    elif game.game_over:
+        status_label.text = '💀 GAME OVER'
+
+    elif not game.running:
+        status_label.text = '⏸ PAUSED'
+
+    else:
+        status_label.text = '🟢 PLAYING'
+
+
+# ==========================================
+# 7. GAME CONTROLS
+# ==========================================
+
+def restart_game():
+
+    game.reset()
+
+    timer.activate()
+
+    update_ui()
+
+
+def toggle_pause():
+
+    if game.game_over:
+        return
+
+    game.running = not game.running
+
+    if game.running:
+        timer.activate()
+    else:
+        timer.deactivate()
+
+    update_ui()
+
+
+def keyboard_handler(event):
+
+    if not game.running:
+        return
+
+    game.change_direction(event.key)
+
+
+ui.keyboard(on_key=keyboard_handler)
+
+
+# ==========================================
+# 8. GAME LOOP
+# ==========================================
+
+def game_loop():
+
+    if not game.running:
+        return
+
+    game.move()
+
+    update_ui()
+
+    if game.game_over:
+        timer.deactivate()
+
 
 timer = ui.timer(
-    GAME_SPEED,
+    Config.SPEED,
     game_loop,
     active=False
 )
 
-# Start first game
-start_game()
 
-ui.run()
+# ==========================================
+# 9. INITIALIZE
+# ==========================================
+
+restart_game()
+
+ui.run(title='Snake Game')
